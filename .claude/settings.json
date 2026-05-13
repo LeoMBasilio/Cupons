@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c ' *)",
+      "Bash(python3 -c ' *)",
+      "Bash(pip show *)",
+      "Bash(Select-String \"Name|Version|not found\")",
+      "Bash(pip install *)",
+      "Bash(Remove-Item -Force \"c:\\\\Users\\\\ewbas\\\\Documents\\\\Projetos\\\\Cupons\\\\cupons\\\\cupons.db\" -ErrorAction SilentlyContinue)",
+      "Bash(Write-Host \"DB removido\")",
+      "Bash(timeout 120 python -c ' *)",
+      "Bash(taskkill /F /IM python.exe /T)",
+      "PowerShell(Stop-Process -Name python -Force -ErrorAction SilentlyContinue)",
+      "Bash(python -c \"from database import db; from services import importacao; print\\('OK'\\)\")",
+      "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; print\\('OK'\\)\")",
+      "Bash(python -c \"from ui.tela_importacao import TelaImportacao; print\\('OK'\\)\")",
+      "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; from ui.tela_historico import TelaHistorico; print\\('OK'\\)\")"
+    ]
+  }
+}
