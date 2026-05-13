@@ -149,11 +149,11 @@ class DialogFormulario(QDialog):
         self.lbl_alerta_min.setWordWrap(True)
         layout.addWidget(self.lbl_alerta_min)
 
-        self.lbl_alerta = QLabel("")
-        self.lbl_alerta.setStyleSheet(f"color:{CORES['amarelo']};font-size:12px;")
-        self.lbl_alerta.setVisible(False)
-        self.lbl_alerta.setWordWrap(True)
-        layout.addWidget(self.lbl_alerta)
+        self.lbl_complementar = QLabel("")
+        self.lbl_complementar.setStyleSheet(f"color:{CORES['amarelo']};font-size:12px;")
+        self.lbl_complementar.setVisible(False)
+        self.lbl_complementar.setWordWrap(True)
+        layout.addWidget(self.lbl_complementar)
 
         # Botões
         btn_layout = QHBoxLayout()
@@ -177,7 +177,11 @@ class DialogFormulario(QDialog):
     def _atualizar_preview(self):
         pct = self.combo_pct.currentData() or 3
         valor = self.spin_valor.value()
-        self.preview.setHtml(email_service.montar_preview(self._dados, pct, valor))
+
+        complementar = db.ja_tem_solicitacao_ativa(
+            self._dados['cliente_id'], self._dados['alcada_id'], pct
+        )
+        self.preview.setHtml(email_service.montar_preview(self._dados, pct, valor, complementar))
 
         if pct == 10:
             meta_10 = self._dados.get('meta_10pct', 0) or 0
@@ -192,16 +196,14 @@ class DialogFormulario(QDialog):
         else:
             self.lbl_alerta_min.setVisible(False)
 
-        tem_ativa = db.ja_tem_solicitacao_ativa(
-            self._dados['cliente_id'], self._dados['alcada_id'], pct
-        )
-        if tem_ativa:
-            self.lbl_alerta.setText(
-                f"⚠  Este cliente já possui uma solicitação ativa de {pct}% neste mês."
+        if complementar:
+            self.lbl_complementar.setText(
+                f"ℹ  Já existe uma solicitação ativa de {pct}% — "
+                f"este e-mail será enviado como cupom complementar."
             )
-            self.lbl_alerta.setVisible(True)
+            self.lbl_complementar.setVisible(True)
         else:
-            self.lbl_alerta.setVisible(False)
+            self.lbl_complementar.setVisible(False)
 
     def _enviar(self):
         pct = self.combo_pct.currentData()
@@ -221,20 +223,11 @@ class DialogFormulario(QDialog):
                 )
                 return
 
-        tem_ativa = db.ja_tem_solicitacao_ativa(
+        complementar = db.ja_tem_solicitacao_ativa(
             self._dados['cliente_id'], self._dados['alcada_id'], pct
         )
-        if tem_ativa:
-            resp = QMessageBox.question(
-                self, "Solicitação duplicada",
-                f"Já existe uma solicitação ativa de {pct}% para este cliente.\n"
-                f"Deseja continuar mesmo assim?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
-            if resp != QMessageBox.StandardButton.Yes:
-                return
 
-        resultado = email_service.enviar_email(self._dados, pct, valor)
+        resultado = email_service.enviar_email(self._dados, pct, valor, complementar)
         if resultado == 'ok':
             db.criar_solicitacao({
                 'cliente_id':     self._dados['cliente_id'],

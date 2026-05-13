@@ -2,6 +2,7 @@ import smtplib
 import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr, formatdate, make_msgid
 
 from database import db
 
@@ -76,15 +77,26 @@ def montar_tabela_texto(cliente: dict, percentual: int, valor_negociado: float) 
     return '\n'.join(linhas)
 
 
-def montar_preview(cliente: dict, percentual: int, valor_negociado: float) -> str:
+def _intro(marca: str, percentual: int, complementar: bool) -> str:
+    if complementar:
+        return f"preciso de um cupom complementar de {percentual}% de {marca}"
+    return f"preciso de um cupom de {percentual}% de {marca}"
+
+
+def montar_preview(cliente: dict, percentual: int, valor_negociado: float,
+                   complementar: bool = False) -> str:
     """Retorna HTML completo para preview no formulário."""
+    config = db.get_config_remetente()
+    nome_rem = (config.get('nome') if config else None) or ''
     marca = (cliente.get('marca') or '').lower()
-    intro = f"preciso de um cupom de {percentual}% de {marca}"
+    intro = _intro(marca, percentual, complementar)
     tabela = montar_tabela_html(cliente, percentual, valor_negociado)
-    return f"<p><b>{intro}</b></p>{tabela}"
+    assinatura = f"<p>Atenciosamente,<br><strong>{nome_rem}</strong></p>" if nome_rem else ""
+    return f"<p>Bom dia,</p><p><b>{intro}.</b></p>{tabela}{assinatura}"
 
 
-def enviar_email(cliente: dict, percentual: int, valor_negociado: float) -> str:
+def enviar_email(cliente: dict, percentual: int, valor_negociado: float,
+                 complementar: bool = False) -> str:
     """
     Envia e-mail ao gestor.
     Retorna 'ok' em caso de sucesso ou mensagem de erro.
@@ -100,21 +112,36 @@ def enviar_email(cliente: dict, percentual: int, valor_negociado: float) -> str:
                 f"Vá em Configurações → E-mails dos Gestores.")
 
     marca = (cliente.get('marca') or '').lower()
-    assunto = f"Solicitação de cupom {percentual}% - {cliente.get('razao_social', '')} ({marca.upper()})"
-    intro_txt = f"preciso de um cupom de {percentual}% de {marca}"
-    intro_html = f"<p>{intro_txt}</p>"
+    nome_rem = config.get('nome') or config['email']
+    from_addr = formataddr((nome_rem, config['email']))
+
+    prefixo = "Cupom complementar" if complementar else "Solicitação de cupom"
+    assunto = f"{prefixo} {percentual}% – {cliente.get('razao_social', '')} ({marca.upper()})"
+
+    intro_txt = _intro(marca, percentual, complementar)
+    saudacao_txt = f"Bom dia,\n\n{intro_txt}.\n"
+    saudacao_html = f"<p>Bom dia,</p><p>{intro_txt}.</p>"
+
     tabela_html = montar_tabela_html(cliente, percentual, valor_negociado)
-    tabela_txt = montar_tabela_texto(cliente, percentual, valor_negociado)
+    tabela_txt  = montar_tabela_texto(cliente, percentual, valor_negociado)
+
+    corpo_txt  = f"{saudacao_txt}\n{tabela_txt}\n\nAtenciosamente,\n{nome_rem}"
+    corpo_html = (
+        f"{saudacao_html}"
+        f"{tabela_html}"
+        f"<p>Atenciosamente,<br><strong>{nome_rem}</strong></p>"
+    )
 
     msg = MIMEMultipart('alternative')
-    msg['Subject'] = assunto
-    msg['From'] = config['email']
-    msg['To'] = email_gestor
+    msg['Subject']    = assunto
+    msg['From']       = from_addr
+    msg['To']         = email_gestor
+    msg['Reply-To']   = from_addr
+    msg['Date']       = formatdate(localtime=True)
+    msg['Message-ID'] = make_msgid(domain=config['email'].split('@')[-1])
 
-    parte_txt = MIMEText(f"{intro_txt}\n\n{tabela_txt}", 'plain', 'utf-8')
-    parte_html = MIMEText(f"{intro_html}{tabela_html}", 'html', 'utf-8')
-    msg.attach(parte_txt)
-    msg.attach(parte_html)
+    msg.attach(MIMEText(corpo_txt,  'plain', 'utf-8'))
+    msg.attach(MIMEText(corpo_html, 'html',  'utf-8'))
 
     try:
         ctx = ssl.create_default_context()

@@ -12,9 +12,10 @@ class Base(DeclarativeBase):
 
 class Cliente(Base):
     __tablename__ = 'clientes'
+    __table_args__ = (UniqueConstraint('cod_cliente', 'marca'),)
 
     id:              Mapped[int]  = mapped_column(Integer, primary_key=True)
-    cod_cliente:     Mapped[str]  = mapped_column(String, unique=True, nullable=False)
+    cod_cliente:     Mapped[str]  = mapped_column(String, nullable=False)
     razao_social:    Mapped[str]  = mapped_column(String, nullable=False)
     lista_preco_sap: Mapped[str | None] = mapped_column(String)
     canal:           Mapped[str | None] = mapped_column(String)
@@ -87,6 +88,7 @@ class ConfigEmail(Base):
 class ConfigRemetente(Base):
     __tablename__ = 'config_remetente'
 
-    id:           Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    email:        Mapped[str] = mapped_column(String, nullable=False)
-    app_password: Mapped[str] = mapped_column(String, nullable=False)
+    id:           Mapped[int]      = mapped_column(Integer, primary_key=True, default=1)
+    nome:         Mapped[str|None] = mapped_column(String)
+    email:        Mapped[str]      = mapped_column(String, nullable=False)
+    app_password: Mapped[str]      = mapped_column(String, nullable=False)

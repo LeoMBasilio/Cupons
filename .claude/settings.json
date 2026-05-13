@@ -14,7 +14,10 @@
       "Bash(python -c \"from database import db; from services import importacao; print\\('OK'\\)\")",
       "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; print\\('OK'\\)\")",
       "Bash(python -c \"from ui.tela_importacao import TelaImportacao; print\\('OK'\\)\")",
-      "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; from ui.tela_historico import TelaHistorico; print\\('OK'\\)\")"
+      "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; from ui.tela_historico import TelaHistorico; print\\('OK'\\)\")",
+      "Bash(python -c \"from ui.tela_elegiveis import TelaElegiveis; from ui.tela_historico import TelaHistorico; from database.db import get_alcadas_com_solicitacao_ativa; print\\('OK'\\)\")",
+      "Bash(rm -f \"c:/Users/ewbas/Documents/Projetos/Cupons/cupons/cupons.db\")",
+      "Bash(python -c \"from ui.tela_formulario import DialogFormulario; from services import email_service; print\\('OK'\\)\")"
     ]
   }
 }

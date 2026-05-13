@@ -75,7 +75,9 @@ def importar_planilha(caminho: str) -> dict:
 
     with _get_session() as session:
         existentes = {
-            r[0] for r in session.execute(select(Cliente.cod_cliente)).all()
+            (r[0], r[1]) for r in session.execute(
+                select(Cliente.cod_cliente, Cliente.marca)
+            ).all()
         }
 
         for _, row in df.iterrows():
@@ -100,9 +102,10 @@ def importar_planilha(caminho: str) -> dict:
 
             cliente_id = db.upsert_cliente(session, dados_cliente)
 
-            if cod not in existentes:
+            chave = (cod, dados_cliente['marca'])
+            if chave not in existentes:
                 novos_clientes += 1
-                existentes.add(cod)
+                existentes.add(chave)
             else:
                 atualizados += 1
 

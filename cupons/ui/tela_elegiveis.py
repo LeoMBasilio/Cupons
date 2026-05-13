@@ -3,7 +3,7 @@ from PyQt6.QtWidgets import (
     QComboBox, QLineEdit, QTableWidget, QTableWidgetItem,
     QHeaderView, QFrame, QSizePolicy
 )
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QThread
 from PyQt6.QtGui import QColor
 
 from database import db
@@ -17,6 +17,8 @@ CUPONS_POR_NIVEL = {
     '5':  ['3%', '5%'],
     '3':  ['3%'],
 }
+
+_ROW_HEIGHT = 36
 
 
 def _brl(v):
@@ -37,12 +39,27 @@ def _sep():
     return s
 
 
+class _Worker(QThread):
+    concluido = pyqtSignal(list, set)
+
+    def __init__(self, mes, ano, filtros):
+        super().__init__()
+        self.mes = mes
+        self.ano = ano
+        self.filtros = filtros
+
+    def run(self):
+        dados = db.get_elegiveis(self.mes, self.ano, self.filtros)
+        ativas = db.get_alcadas_com_solicitacao_ativa()
+        self.concluido.emit([dict(r) for r in dados], ativas)
+
+
 class TelaElegiveis(QWidget):
     solicitar_clicked = pyqtSignal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._dados = []
+        self._worker = None
         self._build_ui()
 
     def _build_ui(self):
@@ -117,7 +134,7 @@ class TelaElegiveis(QWidget):
         layout.addWidget(filtros)
 
         # ── Contagem ──────────────────────────────────────────────────────
-        self.lbl_contagem = QLabel("0 clientes elegíveis")
+        self.lbl_contagem = QLabel("—")
         self.lbl_contagem.setStyleSheet(f"color:{CORES['texto_sub']};font-size:12px;")
         layout.addWidget(self.lbl_contagem)
 
@@ -133,7 +150,10 @@ class TelaElegiveis(QWidget):
         hh = self.tabela.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.tabela.verticalHeader().setVisible(False)
+        vh = self.tabela.verticalHeader()
+        vh.setVisible(False)
+        vh.setDefaultSectionSize(_ROW_HEIGHT)
+        vh.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.tabela.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tabela.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tabela.setAlternatingRowColors(True)
@@ -200,24 +220,31 @@ class TelaElegiveis(QWidget):
     def _carregar_dados(self):
         mes, ano, filtros = self._get_filtros()
         if mes is None:
-            self._renderizar([])
+            self._renderizar([], set())
             return
-        rows = db.get_elegiveis(mes, ano, filtros)
-        self._renderizar([dict(r) for r in rows])
 
-    def _renderizar(self, dados: list):
+        self.lbl_contagem.setText("Carregando…")
+        self.tabela.setEnabled(False)
+
+        if self._worker and self._worker.isRunning():
+            self._worker.concluido.disconnect()
+            self._worker.quit()
+            self._worker.wait()
+
+        self._worker = _Worker(mes, ano, filtros)
+        self._worker.concluido.connect(self._renderizar)
+        self._worker.start()
+
+    def _renderizar(self, dados: list, ativas: set):
+        self.tabela.setUpdatesEnabled(False)
         self.tabela.setRowCount(0)
-        self.lbl_contagem.setText(f"{len(dados)} cliente(s) elegível(is)")
 
         for row_idx, d in enumerate(dados):
             self.tabela.insertRow(row_idx)
             nivel = d.get('nivel_elegivel', '3')
             cupons = ' · '.join(CUPONS_POR_NIVEL.get(str(nivel), ['3%']))
 
-            tem_sol = any(
-                db.ja_tem_solicitacao_ativa(d['cliente_id'], d['alcada_id'], p)
-                for p in [3, 5, 10]
-            )
+            tem_sol = d['alcada_id'] in ativas
             status_txt = "Solicitação ativa" if tem_sol else "Sem solicitação"
             status_cor = CORES['verde'] if tem_sol else CORES['texto_sub']
 
@@ -250,4 +277,6 @@ class TelaElegiveis(QWidget):
             btn.clicked.connect(lambda _, dado=d: self.solicitar_clicked.emit(dado))
             self.tabela.setCellWidget(row_idx, 8, btn)
 
-        self.tabela.resizeRowsToContents()
+        self.tabela.setUpdatesEnabled(True)
+        self.tabela.setEnabled(True)
+        self.lbl_contagem.setText(f"{len(dados)} cliente(s) elegível(is)")

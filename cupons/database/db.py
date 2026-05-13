@@ -33,12 +33,15 @@ def init_db():
 def upsert_cliente(session: Session, dados: dict) -> int:
     stmt = sqlite_insert(Cliente).values(**dados)
     stmt = stmt.on_conflict_do_update(
-        index_elements=['cod_cliente'],
-        set_={k: stmt.excluded[k] for k in dados if k != 'cod_cliente'},
+        index_elements=['cod_cliente', 'marca'],
+        set_={k: stmt.excluded[k] for k in dados if k not in ('cod_cliente', 'marca')},
     )
     session.execute(stmt)
     cliente_id = session.execute(
-        select(Cliente.id).where(Cliente.cod_cliente == dados['cod_cliente'])
+        select(Cliente.id).where(
+            Cliente.cod_cliente == dados['cod_cliente'],
+            Cliente.marca == dados['marca'],
+        )
     ).scalar_one()
     return cliente_id
 
@@ -295,6 +298,17 @@ def ja_tem_solicitacao_ativa(cliente_id: int, alcada_id: int, percentual: int) -
     return row is not None
 
 
+def get_alcadas_com_solicitacao_ativa() -> set[int]:
+    """Retorna set de alcada_ids que possuem ao menos uma solicitação não encerrada."""
+    with _get_session() as session:
+        rows = session.execute(
+            select(SolicitacaoCupom.alcada_id)
+            .where(SolicitacaoCupom.status != 'Usado')
+            .distinct()
+        ).all()
+    return {r[0] for r in rows}
+
+
 # ---------- config_emails ----------
 
 def get_config_emails() -> list[dict]:
@@ -343,15 +357,21 @@ def get_email_gestor(marca: str, percentual: int) -> str | None:
 def get_config_remetente() -> dict | None:
     with _get_session() as session:
         r = session.get(ConfigRemetente, 1)
-        return {'email': r.email, 'app_password': r.app_password} if r else None
+        return {'nome': r.nome, 'email': r.email, 'app_password': r.app_password} if r else None
 
 
-def salvar_config_remetente(email: str, app_password: str):
+def salvar_config_remetente(nome: str, email: str, app_password: str):
     with _get_session() as session:
-        stmt = sqlite_insert(ConfigRemetente).values(id=1, email=email, app_password=app_password)
+        stmt = sqlite_insert(ConfigRemetente).values(
+            id=1, nome=nome, email=email, app_password=app_password
+        )
         stmt = stmt.on_conflict_do_update(
             index_elements=['id'],
-            set_={'email': stmt.excluded.email, 'app_password': stmt.excluded.app_password},
+            set_={
+                'nome': stmt.excluded.nome,
+                'email': stmt.excluded.email,
+                'app_password': stmt.excluded.app_password,
+            },
         )
         session.execute(stmt)
         session.commit()

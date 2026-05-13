@@ -44,6 +44,10 @@ class TelaConfig(QWidget):
         fc = QFormLayout(grp_conta)
         fc.setSpacing(10)
 
+        self.edit_nome_rem = QLineEdit()
+        self.edit_nome_rem.setPlaceholderText("Ex: João Silva — aparece no campo De: do e-mail")
+        self.edit_nome_rem.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
         self.edit_email_rem = QLineEdit()
         self.edit_email_rem.setPlaceholderText("seu@gmail.com")
         self.edit_email_rem.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -53,6 +57,7 @@ class TelaConfig(QWidget):
         self.edit_app_pass.setEchoMode(QLineEdit.EchoMode.Password)
         self.edit_app_pass.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
+        fc.addRow("Nome exibido:", self.edit_nome_rem)
         fc.addRow("Gmail:", self.edit_email_rem)
         fc.addRow("Senha de app:", self.edit_app_pass)
 
@@ -133,17 +138,19 @@ class TelaConfig(QWidget):
     def atualizar(self):
         config = db.get_config_remetente()
         if config:
+            self.edit_nome_rem.setText(config.get('nome') or '')
             self.edit_email_rem.setText(config['email'])
             self.edit_app_pass.setText(config['app_password'])
         self._carregar_gestores()
 
     def _salvar_conta(self):
+        nome  = self.edit_nome_rem.text().strip()
         email = self.edit_email_rem.text().strip()
         senha = self.edit_app_pass.text().strip()
         if not email or not senha:
             QMessageBox.warning(self, "Campos obrigatórios", "Preencha o e-mail e a senha de app.")
             return
-        db.salvar_config_remetente(email, senha)
+        db.salvar_config_remetente(nome, email, senha)
         QMessageBox.information(self, "Salvo", "Conta de e-mail salva com sucesso.")
 
     def _adicionar_config(self):

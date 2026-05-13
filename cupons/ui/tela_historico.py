@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import (
     QHeaderView, QFrame, QSizePolicy,
     QInputDialog, QMessageBox
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
 
 from database import db
@@ -14,6 +14,8 @@ MESES_NOME = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
               'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 
 STATUS_LISTA = ['Todos', 'Enviado', 'Pendente', 'Cupom recebido', 'OC vinculada', 'Usado']
+
+_ROW_HEIGHT = 36
 
 
 def _fmt_dt(v):
@@ -37,10 +39,22 @@ def _sep():
     return s
 
 
+class _Worker(QThread):
+    concluido = pyqtSignal(list)
+
+    def __init__(self, filtros):
+        super().__init__()
+        self.filtros = filtros
+
+    def run(self):
+        rows = db.get_solicitacoes(self.filtros)
+        self.concluido.emit([dict(r) for r in rows])
+
+
 class TelaHistorico(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._dados = []
+        self._worker = None
         self._build_ui()
 
     def _build_ui(self):
@@ -116,7 +130,7 @@ class TelaHistorico(QWidget):
         layout.addWidget(filtros)
 
         # ── Contagem ──────────────────────────────────────────────────────
-        self.lbl_contagem = QLabel("0 solicitações")
+        self.lbl_contagem = QLabel("—")
         self.lbl_contagem.setStyleSheet(f"color:{CORES['texto_sub']};font-size:12px;")
         layout.addWidget(self.lbl_contagem)
 
@@ -131,7 +145,10 @@ class TelaHistorico(QWidget):
         hh = self.tabela.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.tabela.verticalHeader().setVisible(False)
+        vh = self.tabela.verticalHeader()
+        vh.setVisible(False)
+        vh.setDefaultSectionSize(_ROW_HEIGHT)
+        vh.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.tabela.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tabela.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tabela.setAlternatingRowColors(True)
@@ -190,15 +207,23 @@ class TelaHistorico(QWidget):
         self.busca.clear()
 
     def _carregar(self):
-        rows = db.get_solicitacoes(self._get_filtros())
-        self._dados = [dict(r) for r in rows]
-        self._renderizar()
+        self.lbl_contagem.setText("Carregando…")
+        self.tabela.setEnabled(False)
 
-    def _renderizar(self):
+        if self._worker and self._worker.isRunning():
+            self._worker.concluido.disconnect()
+            self._worker.quit()
+            self._worker.wait()
+
+        self._worker = _Worker(self._get_filtros())
+        self._worker.concluido.connect(self._renderizar)
+        self._worker.start()
+
+    def _renderizar(self, dados: list):
+        self.tabela.setUpdatesEnabled(False)
         self.tabela.setRowCount(0)
-        self.lbl_contagem.setText(f"{len(self._dados)} solicitação(ões)")
 
-        for ri, d in enumerate(self._dados):
+        for ri, d in enumerate(dados):
             self.tabela.insertRow(ri)
             status = d.get('status', '')
             cor_status = STATUS_COR.get(status, CORES['texto'])
@@ -232,7 +257,9 @@ class TelaHistorico(QWidget):
             self._adicionar_acoes(btn_l, d)
             self.tabela.setCellWidget(ri, 10, btn_frame)
 
-        self.tabela.resizeRowsToContents()
+        self.tabela.setUpdatesEnabled(True)
+        self.tabela.setEnabled(True)
+        self.lbl_contagem.setText(f"{len(dados)} solicitação(ões)")
 
     def _adicionar_acoes(self, layout: QHBoxLayout, d: dict):
         status = d.get('status', '')
